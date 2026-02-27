@@ -1,0 +1,120 @@
+---
+description: Project architecture - Sail, controllers, actions, queries, frontend patterns
+alwaysApply: true
+---
+
+# Project Architecture
+
+## Commands (Sail)
+
+All Laravel commands, including `composer` and `npm`, must run through the Sail service.
+
+```bash
+# ✅ GOOD
+./vendor/bin/sail artisan migrate
+./vendor/bin/sail composer require package/name
+./vendor/bin/sail npm run build
+
+# ❌ BAD
+php artisan migrate
+composer require package/name
+npm run build
+```
+
+## Controllers
+
+### Single Action, Invokable
+
+Every controller must be a single-method invokable controller. One controller per action.
+
+### Naming
+
+Use descriptive names that describe *what* the controller does, not the HTTP verb + resource pattern.
+
+```php
+// ✅ GOOD
+CreatePostController
+ViewPaginatedPostsController
+UpdateUserProfileController
+
+// ❌ BAD
+PostStoreController
+PostIndexController
+PostUpdateController
+```
+
+### Structure
+
+Controllers contain virtually no business logic. They:
+
+1. Accept request data
+2. Validate via Form Request classes when needed
+3. Call a dependency-injected action's `handle()` method
+4. Return a response
+
+```php
+// ✅ GOOD
+class CreatePostController extends Controller
+{
+    public function __construct(
+        private CreatePostAction $action
+    ) {}
+
+    public function __invoke(StorePostRequest $request): JsonResource
+    {
+        $post = $this->action->handle($request->validated());
+
+        return new PostResource($post);
+    }
+}
+```
+
+### Responses
+
+Return resource collections when possible. Use Eloquent API Resources for API responses.
+
+## Actions
+
+- Business logic lives in action classes, not controllers
+- Actions have a `handle()` method
+- Long-running tasks: dispatch queued jobs from the action class, not the controller
+
+## Queries
+
+- All queries live in dedicated query classes under `app/Queries/`
+- Keep query classes small in scope: either model-specific or one dedicated class per complex query
+- Do not put raw queries in controllers or actions
+
+## Tests
+
+Write tests for every core controller method. Use feature tests for controller flows.
+
+## Frontend (React)
+
+### Clean Components
+
+- Avoid long inline Tailwind class lists; abstract styles into reusable components
+- Prefer creating new components that encapsulate modifications over inline edits to base components
+
+### Responsive Design
+
+- All pages must be responsive
+- Mobile: use a bottom navigation bar for top-level navigation
+- Use a slide-out menu for secondary/other content on mobile
+
+### State & Reusability
+
+- Use providers and contexts appropriately to keep React code clean
+- Reusable code should be accessible application-wide (contexts, hooks, shared components)
+
+## Events & Communication
+
+### Event Listener Pattern
+
+- Do **not** use the event listener pattern except for Reverb/WebSocket use cases
+- When something happens, call other action classes directly to trigger side effects
+
+### WebSockets (Reverb)
+
+- Use Reverb-style WebSocket communication for long-running tasks
+- Notify the end user when a process completes or fails via WebSocket
